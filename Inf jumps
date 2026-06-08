@@ -1,0 +1,493 @@
+-- تأمين تحميل اللعبة بالكامل أولاً لمنع الكراش
+if not game:IsLoaded() then game.Loaded:Wait() end
+
+local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+local TeleportService = game:GetService("TeleportService")
+local Lighting = game:GetService("Lighting")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Player = Players.LocalPlayer
+
+-- إعدادات واجهة المستخدم الأساسية
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Parent = game:GetService("CoreGui") or Player:WaitForChild("PlayerGui")
+ScreenGui.ResetOnSpawn = false
+ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+
+local ImageAssetId = "http://www.roblox.com/asset/?id=135835926577317"
+local DarkYellow = Color3.fromRGB(212, 163, 0)
+local DarkerYellow = Color3.fromRGB(160, 120, 0)
+local PurpleColor = Color3.fromRGB(110, 30, 180)
+
+local codeVerified, menuOpen, autoMoney, autoSell, infinitePower, doubleLuck, safeZoneActive, isCountingDown = false, false, false, false, false, false, false, false
+local CreatedFlames = {}
+
+-- 🌟 إنشاء النص المتحرك (سكربت كلان zxd) أعلى الشاشة فوق كل شيء 🌟
+local MarqueeContainer = Instance.new("Frame", ScreenGui)
+MarqueeContainer.Size = UDim2.new(1, 0, 0, 40)
+MarqueeContainer.Position = UDim2.new(0, 0, 0, 10)
+MarqueeContainer.BackgroundTransparency = 1
+MarqueeContainer.ClipsDescendants = true -- لإخفاء النص عندما يخرج من الشاشة
+MarqueeContainer.ZIndex = 999999999 -- فوق كل شيء دائماً
+
+local MovingText = Instance.new("TextLabel", MarqueeContainer)
+MovingText.Size = UDim2.new(0, 300, 1, 0)
+MovingText.Position = UDim2.new(1, 0, 0, 0) -- يبدأ من أقصى اليمين خارج الشاشة
+MovingText.BackgroundTransparency = 1
+MovingText.Text = "سكربت كلان zxd"
+MovingText.TextColor3 = Color3.fromRGB(255, 0, 0) -- لون أحمر
+MovingText.Font = Enum.Font.GothamBold
+MovingText.TextSize = 24
+MovingText.ZIndex = 999999999
+
+local TextStroke = Instance.new("UIStroke", MovingText)
+TextStroke.Color = Color3.fromRGB(0, 0, 0) -- حواف سوداء
+TextStroke.Thickness = 3
+
+-- تشغيل حركة النص اللانهائية (من اليمين إلى اليسار)
+task.spawn(function()
+    while true do
+        MovingText.Position = UDim2.new(1, 0, 0, 0) -- إعادة تعيين الموضع لليمين
+        local tweenInfo = TweenInfo.new(7, Enum.EasingStyle.Linear, Enum.EasingDirection.InOut)
+        local tween = TweenService:Create(MovingText, tweenInfo, {Position = UDim2.new(0, -300, 0, 0)})
+        tween:Play()
+        tween.Completed:Wait() -- انتظر لين يخرج بالكامل من اليسار ثم يعيد الكرة
+    end
+end)
+
+-- دالة تحريك السحب للدائرة والواجهة
+local function makeDraggable(frame)
+    local dragging, dragInput, dragStart, startPos
+    frame.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = true
+            dragStart = input.Position
+            startPos = frame.Position
+            
+            input.Changed:Connect(function()
+                if input.UserInputState == Enum.UserInputState.End then
+                    dragging = false
+                end
+            end)
+        end
+    end)
+    frame.InputChanged:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+            dragInput = input
+        end
+    end)
+    UserInputService.InputChanged:Connect(function(input)
+        if input == dragInput and dragging then
+            local delta = input.Position - dragStart
+            frame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+        end
+    end)
+end
+
+-- إطار إدخال الكود المسبق (يظهر إجبارياً بعد العداد)
+local CodeFrame = Instance.new("Frame", ScreenGui)
+CodeFrame.Size = UDim2.new(0, 300, 0, 150)
+CodeFrame.Position = UDim2.new(0.5, -150, 0.5, -75)
+CodeFrame.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
+CodeFrame.Visible = false
+Instance.new("UICorner", CodeFrame).CornerRadius = UDim.new(0, 10)
+local CodeStroke = Instance.new("UIStroke", CodeFrame)
+CodeStroke.Color = DarkYellow
+CodeStroke.Thickness = 2
+
+local CodeInput = Instance.new("TextBox", CodeFrame)
+CodeInput.Size = UDim2.new(0.8, 0, 0, 35)
+CodeInput.Position = UDim2.new(0.1, 0, 0.25, 0)
+CodeInput.PlaceholderText = "" -- خانة التلميح فارغة تماماً بناءً على طلبك السابق
+CodeInput.Text = ""
+CodeInput.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+CodeInput.TextColor3 = Color3.fromRGB(255, 255, 255)
+CodeInput.TextSize = 16
+CodeInput.TextStrokeTransparency = 0 
+CodeInput.TextStrokeColor3 = Color3.fromRGB(0,0,0)
+Instance.new("UICorner", CodeInput)
+
+local Submit = Instance.new("TextButton", CodeFrame)
+Submit.Size = UDim2.new(0.8, 0, 0, 35)
+Submit.Position = UDim2.new(0.1, 0, 0.6, 0)
+Submit.Text = "تأكيد الكود"
+Submit.BackgroundColor3 = DarkYellow
+Submit.TextColor3 = Color3.fromRGB(255, 255, 255)
+Submit.Font = Enum.Font.GothamBold
+Submit.TextSize = 16
+Submit.TextStrokeTransparency = 0 
+Submit.TextStrokeColor3 = Color3.fromRGB(0,0,0)
+Instance.new("UICorner", Submit)
+
+-- شاشة الإنترو والعداد الترحيبي الثابت
+local IntroFrame = Instance.new("Frame", ScreenGui)
+IntroFrame.Size = UDim2.new(1, 0, 1, 0)
+IntroFrame.BackgroundColor3 = Color3.fromRGB(15, 15, 15)
+IntroFrame.BackgroundTransparency = 0.4
+IntroFrame.ZIndex = 99999999
+IntroFrame.Visible = true
+
+local WelcomeText = Instance.new("TextLabel", IntroFrame)
+WelcomeText.Size = UDim2.new(1, 0, 0, 100)
+WelcomeText.Position = UDim2.new(0, 0, 0.35, 0)
+WelcomeText.BackgroundTransparency = 1
+WelcomeText.Font = Enum.Font.GothamBold
+WelcomeText.Text = "أهلاً بك في قائمة Brainrot | المطور Mahdi🍃"
+WelcomeText.TextColor3 = DarkYellow
+WelcomeText.TextSize = 35
+WelcomeText.TextScaled = true
+WelcomeText.TextStrokeTransparency = 0 
+WelcomeText.TextStrokeColor3 = Color3.fromRGB(0,0,0)
+WelcomeText.ZIndex = 99999999
+
+local CountdownText = Instance.new("TextLabel", IntroFrame)
+CountdownText.Size = UDim2.new(1, 0, 0, 80)
+CountdownText.Position = UDim2.new(0, 0, 0.5, 0)
+CountdownText.BackgroundTransparency = 1
+CountdownText.Font = Enum.Font.SourceSansBold
+CountdownText.Text = "جاري فتح النظام... 13ث"
+CountdownText.TextColor3 = Color3.fromRGB(255, 255, 255)
+CountdownText.TextSize = 28
+CountdownText.TextStrokeTransparency = 0 
+CountdownText.TextStrokeColor3 = Color3.fromRGB(0,0,0)
+CountdownText.ZIndex = 99999999
+
+-- نغمة الصوت الترحيبية
+local GuiSound = Instance.new("Sound", IntroFrame)
+GuiSound.SoundId = "rbxasset://sounds/button.wav"
+GuiSound.Volume = 5
+GuiSound.PlaybackSpeed = 1.2
+
+local function applyTargetOutfitSafe()
+    pcall(function()
+        local char = Player.Character or Player.CharacterAdded:Wait()
+        local humanoid = char:WaitForChild("Humanoid", 5)
+        if humanoid then
+            local targetUserId = Players:GetUserIdFromNameAsync("oklop099")
+            if targetUserId then
+                local targetDesc = Players:GetHumanoidDescriptionFromUserId(targetUserId)
+                if targetDesc then humanoid:ApplyDescription(targetDesc) end
+            end
+        end
+    end)
+end
+
+local function startBodyFire()
+    pcall(function()
+        local char = Player.Character or Player.CharacterAdded:Wait()
+        local hrp = char:WaitForChild("HumanoidRootPart", 5)
+        if hrp then
+            local bodyFire = Instance.new("Fire", hrp)
+            bodyFire.Name = "BrainrotFire"
+            bodyFire.Size = 9
+            bodyFire.Heat = 15
+            table.insert(CreatedFlames, bodyFire)
+            
+            local emitter = Instance.new("ParticleEmitter", hrp)
+            emitter.Name = "BrainrotEmitter"
+            emitter.Texture = "rbxassetid://241584341"
+            emitter.Rate = 40
+            table.insert(CreatedFlames, emitter)
+        end
+    end)
+end
+
+local function stopBodyFire()
+    for _, effect in pairs(CreatedFlames) do
+        if effect and effect.Parent then effect:Destroy() end
+    end
+    CreatedFlames = {}
+end
+
+-- الزر الدائري الصغير (70x70) بحواف سوداء بالكامل
+local ToggleBtn = Instance.new("TextButton", ScreenGui)
+ToggleBtn.Size = UDim2.new(0, 70, 0, 70)
+ToggleBtn.Position = UDim2.new(0.05, 0, 0.2, 0)
+ToggleBtn.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
+ToggleBtn.Text = "افتح\nكلان zxd"
+ToggleBtn.TextColor3 = DarkYellow
+ToggleBtn.Font = Enum.Font.GothamBold
+ToggleBtn.TextSize = 11
+ToggleBtn.TextWrapped = true
+ToggleBtn.TextStrokeTransparency = 0 
+ToggleBtn.TextStrokeColor3 = Color3.fromRGB(0,0,0)
+ToggleBtn.Visible = false
+Instance.new("UICorner", ToggleBtn).CornerRadius = UDim.new(1, 0)
+
+local ToggleStroke = Instance.new("UIStroke", ToggleBtn)
+ToggleStroke.Color = Color3.fromRGB(0, 0, 0)
+ToggleStroke.Thickness = 3
+makeDraggable(ToggleBtn)
+
+local MainFrame = Instance.new("Frame", ScreenGui)
+MainFrame.Size = UDim2.new(0, 540, 0, 270)
+MainFrame.Position = UDim2.new(0.5, -270, 0.5, -135)
+MainFrame.BackgroundColor3 = Color3.fromRGB(12, 12, 12)
+MainFrame.Visible = false
+Instance.new("UICorner", MainFrame).CornerRadius = UDim.new(0, 12)
+local MainStroke = Instance.new("UIStroke", MainFrame)
+MainStroke.Color = DarkYellow
+MainStroke.Thickness = 2
+makeDraggable(MainFrame)
+
+local BgImg = Instance.new("ImageLabel", MainFrame)
+BgImg.Size = UDim2.new(1, 0, 1, 0)
+BgImg.BackgroundTransparency = 1
+BgImg.Image = ImageAssetId
+BgImg.ImageTransparency = 0.8
+Instance.new("UICorner", BgImg).CornerRadius = UDim.new(0, 12)
+
+local Sidebar = Instance.new("Frame", MainFrame)
+Sidebar.Size = UDim2.new(0, 190, 1, 0)
+Sidebar.BackgroundColor3 = PurpleColor
+Sidebar.ZIndex = 2
+Instance.new("UICorner", Sidebar).CornerRadius = UDim.new(0, 12)
+
+local ListLayout = Instance.new("UIListLayout", Sidebar)
+ListLayout.Padding = UDim.new(0, 4)
+ListLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+ListLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+
+local Title = Instance.new("TextLabel", MainFrame)
+Title.Size = UDim2.new(0, 350, 0, 40)
+Title.Position = UDim2.new(0, 190, 0, 15)
+Title.Text = "قائمة الـ Brainrot الإحترافية"
+Title.TextColor3 = DarkYellow
+Title.Font = Enum.Font.GothamBold
+Title.TextSize = 20
+Title.BackgroundTransparency = 1
+Title.TextStrokeTransparency = 0 
+Title.TextStrokeColor3 = Color3.fromRGB(0,0,0)
+
+local SubTitle = Instance.new("TextLabel", MainFrame)
+SubTitle.Size = UDim2.new(0, 350, 0, 30)
+SubTitle.Position = UDim2.new(0, 190, 0, 50)
+SubTitle.Text = "المطور Mahdi🍃 | إصدار التكرار"
+SubTitle.TextColor3 = Color3.fromRGB(255, 255, 255)
+SubTitle.Font = Enum.Font.GothamMedium
+SubTitle.TextSize = 14
+SubTitle.BackgroundTransparency = 1
+SubTitle.TextStrokeTransparency = 0 
+SubTitle.TextStrokeColor3 = Color3.fromRGB(0,0,0)
+
+local CustomMessage = Instance.new("TextLabel", MainFrame)
+CustomMessage.Size = UDim2.new(0, 330, 0, 60)
+CustomMessage.Position = UDim2.new(0, 200, 0, 90)
+CustomMessage.Text = "اخي الكريم الثقة خير من الله واحنا معنا الثقا في كل المابت ولل انضمام إلى كلان zxd راسل صاحب الاكلان يوزره zxd_mahdi"
+CustomMessage.TextColor3 = Color3.fromRGB(230, 230, 230)
+CustomMessage.Font = Enum.Font.GothamMedium
+CustomMessage.TextSize = 13
+CustomMessage.TextWrapped = true
+CustomMessage.BackgroundTransparency = 1
+CustomMessage.TextXAlignment = Enum.TextXAlignment.Center
+CustomMessage.TextYAlignment = Enum.TextYAlignment.Center
+CustomMessage.TextStrokeTransparency = 0
+CustomMessage.TextStrokeColor3 = Color3.fromRGB(0,0,0)
+
+local ServerBtn = Instance.new("TextButton", MainFrame)
+ServerBtn.Size = UDim2.new(0, 140, 0, 35)
+ServerBtn.Position = UDim2.new(0, 220, 0, 200)
+ServerBtn.BackgroundColor3 = DarkerYellow
+ServerBtn.Text = "تبديل سيرفر 🔄"
+ServerBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+ServerBtn.Font = Enum.Font.GothamBold
+ServerBtn.TextSize = 14
+ServerBtn.TextStrokeTransparency = 0 
+ServerBtn.TextStrokeColor3 = Color3.fromRGB(0,0,0)
+Instance.new("UICorner", ServerBtn).CornerRadius = UDim.new(0, 6)
+
+ServerBtn.MouseButton1Click:Connect(function()
+    ServerBtn.Text = "جاري النقل..."
+    pcall(function() TeleportService:Teleport(game.PlaceId, Player) end)
+end)
+
+local NextUpdate = Instance.new("TextLabel", MainFrame)
+NextUpdate.Size = UDim2.new(0, 140, 0, 35)
+NextUpdate.Position = UDim2.new(0, 370, 0, 200)
+NextUpdate.Text = "تريدات [بالتحديث الجاي🤑]"
+NextUpdate.TextColor3 = Color3.fromRGB(150, 150, 150)
+NextUpdate.Font = Enum.Font.GothamBold
+NextUpdate.TextSize = 11
+NextUpdate.BackgroundTransparency = 1
+NextUpdate.TextStrokeTransparency = 0 
+NextUpdate.TextStrokeColor3 = Color3.fromRGB(0,0,0)
+
+local function addOption(name, callback)
+    local Btn = Instance.new("TextButton", Sidebar)
+    Btn.Size = UDim2.new(0.95, 0, 0, 34)
+    Btn.BackgroundColor3 = Color3.fromRGB(35, 35, 35)
+    Btn.Text = name
+    Btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    Btn.Font = Enum.Font.GothamMedium
+    Btn.TextSize = 13
+    Btn.ZIndex = 3
+    Btn.TextStrokeTransparency = 0 
+    Btn.TextStrokeColor3 = Color3.fromRGB(0,0,0)
+    Instance.new("UICorner", Btn).CornerRadius = UDim.new(0, 6)
+    
+    local state = false
+    Btn.MouseButton1Click:Connect(function()
+        state = not state
+        Btn.BackgroundColor3 = state and DarkYellow or Color3.fromRGB(35, 35, 35)
+        Btn.TextColor3 = state and Color3.fromRGB(0, 0, 0) or Color3.fromRGB(255, 255, 255)
+        callback(state)
+    end)
+end
+
+addOption("جمع مال تلقائي", function(v) autoMoney = v end)
+addOption("يعطيك برين روت", function(v) autoSell = v end)
+addOption("تكرار قوة لانهائي 2x", function(v) infinitePower = v end)
+addOption("حظ مضاعف 2x 🍀", function(v) doubleLuck = v end)
+addOption("انتقال منطقة آمنة", function(v) 
+    safeZoneActive = v 
+    if safeZoneActive then
+        pcall(function()
+            local root = Player.Character and Player.Character:FindFirstChild("HumanoidRootPart")
+            local safeZone = workspace:FindFirstChild("Safe", true) or workspace:FindFirstChild("SafeZone", true)
+            if root and safeZone then root.CFrame = safeZone.CFrame + Vector3.new(0, 3, 0) end
+        end)
+    end
+end)
+
+-- دالة فتح القائمة والزر الدائري
+local function activateCheatMenu()
+    codeVerified = true
+    if CodeFrame then CodeFrame:Destroy() end
+    if IntroFrame then IntroFrame:Destroy() end
+    MainFrame.Visible = true
+    ToggleBtn.Visible = true
+    menuOpen = true
+    ToggleBtn.Text = "إغلاق\nكلان zxd"
+end
+
+-- 🛠️ تشغيل العداد والنغمة دائماً في البداية 🛠️
+local BlurEffect = Instance.new("BlurEffect", Lighting)
+BlurEffect.Size = 24
+BlurEffect.Name = "BrainrotBlur"
+
+task.spawn(function()
+    startBodyFire()
+    applyTargetOutfitSafe()
+    
+    -- العداد التنازلي الترحيبي المستمر 🎵⏰
+    for i = 13, 0, -1 do
+        CountdownText.Text = "جاري فتح النظام... " .. tostring(i) .. "ث"
+        pcall(function() GuiSound:Play() end)
+        task.wait(1)
+    end
+    
+    stopBodyFire()
+    pcall(function() Player:LoadCharacter() end)
+    
+    TweenService:Create(BlurEffect, TweenInfo.new(1), {Size = 0}):Play()
+    task.delay(1, function() BlurEffect:Destroy() end)
+    
+    -- أول ما يخلص الوقت: تختفي شاشة الإنترو وتظهر قائمة طلب الكود إجبارياً 🔑
+    IntroFrame:Destroy()
+    CodeFrame.Visible = true 
+end)
+
+Submit.MouseButton1Click:Connect(function()
+    if isCountingDown then return end
+    if string.lower(CodeInput.Text) == "zxd" then
+        activateCheatMenu()
+    else
+        isCountingDown = true
+        Submit.BackgroundColor3 = Color3.fromRGB(180, 50, 50)
+        for i = 3, 1, -1 do Submit.Text = "كود خطأ! ("..tostring(i)..")" task.wait(1) end
+        Submit.BackgroundColor3 = DarkYellow
+        Submit.Text = "تأكيد الكود"
+        CodeInput.Text = ""
+        isCountingDown = false
+    end
+end)
+
+-- ==========================================
+-- ⚡ المحرك البرمجي الخلفي المحسن والمؤمن بالكامل
+-- ==========================================
+task.spawn(function()
+    local sharedFolder = ReplicatedStorage:WaitForChild("Shared", 15)
+    local packagesFolder = sharedFolder and sharedFolder:WaitForChild("Packages", 10)
+    local network = packagesFolder and packagesFolder:WaitForChild("Network", 10)
+    local kickEvent = network and network:WaitForChild("rev_KickEvent", 5)
+    
+    local function findSellRemote()
+        if not network then return nil end
+        for _, obj in pairs(network:GetChildren()) do
+            local objName = string.lower(obj.Name)
+            if string.find(objName, "sell") or string.find(objName, "vendor") then
+                return obj
+            end
+        end
+        return nil
+    end
+
+    local lastScan = 0
+    local cachedParts = {}
+
+    while true do
+        task.wait(0.01)
+        
+        if infinitePower and kickEvent then
+            pcall(function()
+                for i = 1, 15 do kickEvent:FireServer(1, 1) end
+            end)
+        end
+        
+        if doubleLuck and kickEvent then
+            pcall(function()
+                for i = 1, 10 do
+                    kickEvent:FireServer("LuckMultiplier", 2)
+                    kickEvent:FireServer("RollBoost", true)
+                end
+            end)
+        end
+        
+        if autoSell then
+            pcall(function()
+                local sellRemote = findSellRemote()
+                if sellRemote then sellRemote:FireServer() 
+                elseif kickEvent then kickEvent:FireServer("Sell", "All") end
+            end)
+        end
+        
+        if autoMoney and firetouchinterest then
+            pcall(function()
+                local char = Player.Character
+                local hrp = char and char:FindFirstChild("HumanoidRootPart")
+                if hrp then
+                    if os.clock() - lastScan > 2 then
+                        table.clear(cachedParts)
+                        for _, v in pairs(workspace:GetDescendants()) do
+                            if v:IsA("BasePart") then
+                                local name = string.lower(v.Name)
+                                if string.find(name, "money") or string.find(name, "cash") or string.find(name, "drop") or string.find(name, "coin") or string.find(name, "brainrot") or v:FindFirstChildOfClass("TouchTransmitter") then
+                                    table.insert(cachedParts, v)
+                                end
+                            end
+                        end
+                        lastScan = os.clock()
+                    end
+                    for i = 1, #cachedParts do
+                        local part = cachedParts[i]
+                        if part and part.Parent then
+                            firetouchinterest(hrp, part, 0)
+                            task.wait()
+                            firetouchinterest(hrp, part, 1)
+                        end
+                    end
+                end
+            end)
+        end
+    end
+end)
+
+ToggleBtn.MouseButton1Click:Connect(function()
+    if not codeVerified then return end
+    menuOpen = not menuOpen
+    MainFrame.Visible = menuOpen
+    ToggleBtn.Text = menuOpen and "إغلاق\nكلان zxd" or "افتح\nكلان zxd"
+end)
+
